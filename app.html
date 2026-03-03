@@ -1,0 +1,141 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Modular Healthcare Patient Portal — Tasks</title>
+  <style>
+    body { font-family: system-ui,-apple-system,Segoe UI,Roboto,Arial; padding: 24px; background:#f7f9fc; color:#122; }
+    h1 { margin:0 0 12px; font-size:20px; }
+    .controls { margin-bottom:12px; }
+    .task-tree { list-style:none; padding-left:0; }
+    .task { background:#fff; padding:10px 12px; margin:8px 0; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.06); }
+    .task > label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+    .children { margin-left:26px; margin-top:8px; }
+    .small { font-size:13px; color:#556; }
+    button { margin-right:8px; padding:6px 10px; border-radius:6px; border:1px solid #d0d7df; background:#fff; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <h1>Modular Healthcare Patient Portal — Tasks</h1>
+  <div class="controls">
+    <button id="expandAll">Expand all</button>
+    <button id="collapseAll">Collapse all</button>
+    <button id="clear">Clear checks</button>
+    <span class="small">State persists in this browser.</span>
+  </div>
+
+  <ul id="tasks" class="task-tree"></ul>
+
+  <script>
+   
+    const tree = [
+      { id: 'apps', title: 'apps', children: [
+        { id: 'web-portal', title: 'web-portal', children: [
+          { id: 'pages', title: 'pages (Dashboard, PatientProfile, Appointments)' },
+          { id: 'components', title: 'components (Header, UI...)' },
+          { id: 'services', title: 'services (api.ts)' }
+        ]},
+        { id: 'api', title: 'api', children: [
+          { id: 'routes', title: 'routes (auth, patients, appointments, records)' },
+          { id: 'controllers', title: 'controllers (authController, patientController)' },
+          { id: 'models', title: 'models (patient.model)' }
+        ]}
+      ]},
+      { id: 'libs', title: 'libs (common types & utils)' },
+      { id: 'services', title: 'services (notifications, analytics)' },
+      { id: 'infra', title: 'infra (Dockerfiles, k8s manifests)' },
+      { id: 'scripts', title: 'scripts (setup-db.sh)' },
+      { id: 'docs', title: 'README, .env.example, docker-compose' }
+    ];
+
+    const tasksEl = document.getElementById('tasks');
+    const STORAGE_KEY = 'mhpp_tasks_state_v1';
+
+  
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+
+    function createNode(node) {
+      const li = document.createElement('li');
+      li.className = 'task';
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.dataset.id = node.id;
+      checkbox.checked = !!saved[node.id];
+      const title = document.createElement('span');
+      title.textContent = node.title;
+      title.style.fontWeight = '600';
+      label.appendChild(checkbox);
+      label.appendChild(title);
+      li.appendChild(label);
+
+      if (node.children && node.children.length) {
+        const childrenWrap = document.createElement('div');
+        childrenWrap.className = 'children';
+        childrenWrap.style.display = saved['expanded_' + node.id] ? 'block' : 'none';
+
+       
+        title.style.cursor = 'pointer';
+        title.addEventListener('click', () => {
+          const v = childrenWrap.style.display === 'none' ? 'block' : 'none';
+          childrenWrap.style.display = v;
+          saved['expanded_' + node.id] = v === 'block';
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+        });
+
+        node.children.forEach(ch => {
+          const childNode = createNode(ch);
+          childrenWrap.appendChild(childNode);
+        });
+        li.appendChild(childrenWrap);
+      }
+
+     
+      checkbox.addEventListener('change', (e) => {
+        const checked = checkbox.checked;
+        
+        saved[node.id] = checked;
+       
+        const childChecks = li.querySelectorAll('input[type="checkbox"]');
+        childChecks.forEach(inp => {
+          inp.checked = checked;
+          saved[inp.dataset.id] = checked;
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      });
+
+      return li;
+    }
+
+   
+    tree.forEach(n => tasksEl.appendChild(createNode(n)));
+
+   
+    document.getElementById('expandAll').addEventListener('click', () => {
+      document.querySelectorAll('.children').forEach(c => c.style.display = 'block');
+      treeFlatten(tree).forEach(id => saved['expanded_' + id] = true);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    });
+    document.getElementById('collapseAll').addEventListener('click', () => {
+      document.querySelectorAll('.children').forEach(c => c.style.display = 'none');
+      treeFlatten(tree).forEach(id => saved['expanded_' + id] = false);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    });
+    document.getElementById('clear').addEventListener('click', () => {
+      document.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+      Object.keys(saved).forEach(k => { if (!k.startsWith('expanded_')) delete saved[k]; });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    });
+
+    function treeFlatten(nodes) {
+      let out = [];
+      for (const n of nodes) {
+        out.push(n.id);
+        if (n.children) out = out.concat(treeFlatten(n.children));
+      }
+      return out;
+    }
+  </script>
+</body>
